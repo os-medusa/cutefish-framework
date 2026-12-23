@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "kind": "managed",
+  "id": "org.example.ChromaAtlas",
+  "title": {"default": "Chroma Atlas", "ru": "Атлас палитр"},
+  "category": {"default": "Design", "ru": "Дизайн"},
+  "icon": "applications-graphics",
+  "keywords": ["chromaatlas", {"default": "colors, palettes", "ru": "цвета, палитры"}]
+}

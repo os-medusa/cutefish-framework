@@ -1,0 +1,90 @@
+#!/usr/bin/python3 -I
+"""Harbor Notes: three ordinary preferences using the same CSM SDK as Chroma Atlas."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+sys.path[:0] = [str(Path(__file__).resolve().parent / "sdk"), "/usr/share/cutefish/settings/sdk/1"]
+from cutefish_csm import Preferences, combo, section, serve, slider, toggle
+
+# Keep the names and path used by the application's older settings integration.
+base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+directory = (base if base.is_absolute() else Path.home() / ".config") / "harbor-notes"
+config = directory / "settings.json"
+defaults = {"Enabled": True, "Style": "comfortable", "Height": 60}
+
+
+def accepts(control, value):
+    if control == "Enabled":
+        return type(value) is bool
+    if control == "Style":
+        return type(value) is str and value in ("compact", "comfortable")
+    return control == "Height" and type(value) is int and 20 <= value <= 100
+
+
+def read():
+    try:
+        with config.open("rb") as f:
+            data = f.read(65537)
+    except FileNotFoundError:
+        return {}
+    if len(data) > 65536:
+        raise ValueError("Invalid configuration")
+    values = json.loads(data)
+    if not isinstance(values, dict):
+        raise ValueError("Invalid configuration")
+    return values
+
+
+class Harbor(Preferences):
+    def get_page(self, locale, view):
+        if view is not None:
+            return {"status":"error"}
+        data = read()
+        value = {k:data[k] if accepts(k, data.get(k)) else default for k,default in defaults.items()}
+        tr = lambda en, ru: ru if locale.lower().startswith("ru") else en
+        return {"sections":[
+            section(tr("General","Основные"), [
+                toggle("Enabled", tr("Enable reminders","Включить напоминания"), value["Enabled"]),
+                combo("Style", tr("Notes layout","Вид заметок"), value["Style"], [
+                    ("compact",tr("Compact","Компактный")),
+                    ("comfortable",tr("Comfortable","Просторный"))])
+            ]),
+            section(tr("Appearance","Внешний вид"), [
+                slider("Height", tr("Preview height","Высота предпросмотра"), value["Height"], 20, 100)
+            ])
+        ]}
+
+    def set_value(self, locale, view, control, value):
+        if view is not None or not accepts(control, value):
+            raise ValueError("Invalid preference")
+        # Reading the page creates nothing. An explicit edit alone acquires the
+        # app's lock, merges the one value, and atomically persists a private file.
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with (directory / ".settings.lock").open("ab") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            data = read()
+            data[control] = value
+            atom = None
+            try:
+                with tempfile.NamedTemporaryFile(dir=directory, mode="w", encoding="utf8", delete=False) as out:
+                    atom = Path(out.name)
+                    json.dump(data, out, ensure_ascii=False)
+                    out.write("\n")
+                    out.flush()
+                    os.fsync(out.fileno())
+                os.replace(atom, config)
+            finally:
+                if atom is not None:
+                    atom.unlink(missing_ok=True)
+        return value
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 1:
+        sys.exit(1)
+    serve(Harbor())

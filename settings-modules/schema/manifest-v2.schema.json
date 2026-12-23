@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cutefish:csm:manifest:2",
+  "title": "Cutefish Settings Module package manifest, version 2",
+  "description": "Metadata only. The registrar validates package trust and requires the filename to equal <id>.json. See the adjacent README for non-structural validation.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 2
+    },
+    "kind": {
+      "const": "managed"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^(?:[A-Za-z][A-Za-z0-9_]{0,79}(?:\\.[A-Za-z][A-Za-z0-9_]{0,79}){2,})(?![\\s\\S])",
+      "not": {
+        "pattern": "^(?:[oO][rR][gG]\\.[cC][uU][tT][eE][fF][iI][sS][hH]\\.|[cC][oO][mM]\\.[cC][uU][tT][eE][fF][iI][sS][hH]\\.|[iI][oO]\\.[cC][uU][tT][eE][fF][iI][sS][hH]\\.|[oO][rR][gG]\\.[fF][rR][eE][eE][dD][eE][sS][kK][tT][oO][pP]\\.|[oO][rR][gG]\\.[dD][bB][uU][sS]\\.)"
+      }
+    },
+    "title": {
+      "$ref": "#/$defs/localized"
+    },
+    "category": {
+      "$ref": "#/$defs/localized"
+    },
+    "icon": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_-]*)(?![\\s\\S])"
+    },
+    "keywords": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/localized"
+      },
+      "maxItems": 24
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "const": "controls"
+      },
+      "maxItems": 1
+    }
+  },
+  "required": [
+    "version",
+    "kind",
+    "id",
+    "title",
+    "icon",
+    "category"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "not": {
+        "pattern": "[\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]"
+      }
+    },
+    "localized": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/label"
+        },
+        {
+          "type": "object",
+          "required": [
+            "default"
+          ],
+          "maxProperties": 64,
+          "propertyNames": {
+            "anyOf": [
+              {
+                "const": "default"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "pattern": "^(?:[A-Za-z][A-Za-z0-9_-]*)(?![\\s\\S])",
+                "not": {
+                  "pattern": "^[dD][eE][fF][aA][uU][lL][tT](?![\\s\\S])"
+                }
+              }
+            ]
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/label"
+          }
+        }
+      ]
+    }
+  }
+}

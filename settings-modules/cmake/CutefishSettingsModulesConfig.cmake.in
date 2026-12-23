@@ -1,0 +1,7 @@
+@PACKAGE_INIT@
+include("${CMAKE_CURRENT_LIST_DIR}/CutefishSettingsModulesTargets.cmake")
+set(CutefishSettingsModules_SDK_DIR "@PACKAGE_csm_sdk_dir@")
+set(CutefishSettingsModules_HARBOR_DIR "@PACKAGE_csm_examples_dir@/harbor")
+set(CutefishSettingsModules_ATLAS_DIR "@PACKAGE_csm_examples_dir@/managed-page")
+set(CutefishSettingsModules_SCHEMA_DIR "@PACKAGE_csm_schema_dir@")
+check_required_components(CutefishSettingsModules)

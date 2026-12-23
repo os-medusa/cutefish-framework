@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "kind": "managed",
+  "id": "org.example.Harbor",
+  "title": {
+    "default": "Harbor Notes",
+    "ru": "Заметки Гавани"
+  },
+  "icon": "accessories-text-editor",
+  "category": {
+    "default": "Utilities",
+    "ru": "Утилиты"
+  },
+  "keywords": [
+    {
+      "default": "notes, reminders",
+      "ru": "заметки, напоминания"
+    },
+    {
+      "default": "editor, writing",
+      "ru": "редактор, текст"
+    }
+  ],
+  "capabilities": [
+    "controls"
+  ]
+}

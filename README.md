@@ -4,6 +4,7 @@ Shared system APIs for Cutefish components and applications, on the
 [cutefish-toolkit](https://github.com/cutefishos/cutefish-toolkit) base
 library:
 
+- [`settings-modules/`](settings-modules/README.md): Cutefish Settings Module (CSM) protocol, native host library, validator and provider SDK. Independent of the desktop toolkit.
 - `clients/`: clients of system services (accounts, appearance, audio,
   BlueZ, display, NetworkManager, power profiles, time and date, UPower), one
   library each, in the `CutefishClients` package.
@@ -19,7 +20,7 @@ library:
 
 ```shell
 sudo apt install cmake pkg-config build-essential git curl \
-    libicu-dev libpng-dev \
+    libjson-c-dev libicu-dev libpng-dev \
     libpipewire-0.3-dev libspa-0.2-dev libgtest-dev \
     libfreetype-dev libharfbuzz-dev liblcms2-dev libopenjp2-7-dev libjpeg-dev zlib1g-dev \
     libhwy-dev libabsl-dev
@@ -29,7 +30,7 @@ sudo apt install cmake pkg-config build-essential git curl \
 
 ```shell
 sudo pacman -S --needed base-devel cmake pkgconf git curl \
-    icu libpng pipewire gtest \
+    json-c icu libpng pipewire gtest \
     freetype2 harfbuzz lcms2 openjpeg2 libjpeg-turbo zlib highway abseil-cpp
 ```
 

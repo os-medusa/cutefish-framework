@@ -14,6 +14,13 @@ include(GNUInstallDirs)
 include(CTest)
 include(CutefishFrameworkHelpers)
 
+# Build just the provider SDK / native wire library without PDFium or Toolkit.
+option(CUTEFISH_SETTINGS_MODULES_ONLY "Only build the independent CSM package" OFF)
+add_subdirectory(settings-modules)
+if(CUTEFISH_SETTINGS_MODULES_ONLY)
+    return()
+endif()
+
 add_subdirectory(clients)
 add_subdirectory(files)
 add_subdirectory(pdf)

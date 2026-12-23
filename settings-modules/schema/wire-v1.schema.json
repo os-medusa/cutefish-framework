@@ -1,0 +1,478 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cutefish:csm:wire:1",
+  "title": "Cutefish Settings Modules wire protocol, version 1",
+  "description": "One NDJSON frame, not an array or a transcript. Use #/$defs/request or #/$defs/reply for direction-specific tooling. Byte lengths, request correlation, negotiated capabilities and data-dependent constraints must also be checked; see README.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/reply"
+    }
+  ],
+  "$defs": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036854775807
+    },
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^(?:[A-Za-z0-9_.-]+)(?![\\s\\S])"
+    },
+    "filter": {
+      "anyOf": [
+        {
+          "const": ""
+        },
+        {
+          "$ref": "#/$defs/token"
+        }
+      ]
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "not": {
+        "pattern": "[\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]"
+      }
+    },
+    "longText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "not": {
+        "pattern": "[\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]"
+      }
+    },
+    "query": {
+      "type": "string",
+      "maxLength": 512,
+      "not": {
+        "pattern": "[\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]"
+      }
+    },
+    "sliderValue": {
+      "type": "integer",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "scalar": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/token"
+        },
+        {
+          "$ref": "#/$defs/sliderValue"
+        }
+      ]
+    },
+    "choice": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "row": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/longText"
+        },
+        "title": {
+          "$ref": "#/$defs/label"
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 1024,
+          "not": {
+            "pattern": "[\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "field": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "value": {
+          "$ref": "#/$defs/longText"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "section": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/label"
+        },
+        "controls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/control"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        }
+      },
+      "required": [
+        "title",
+        "controls"
+      ],
+      "additionalProperties": false
+    },
+    "control": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/token"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "type",
+        "value"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "type": {
+              "const": "toggle"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "combo"
+            },
+            "value": {
+              "$ref": "#/$defs/token"
+            },
+            "choices": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/choice"
+              },
+              "minItems": 1,
+              "maxItems": 32
+            }
+          },
+          "required": [
+            "choices"
+          ]
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "slider"
+            },
+            "value": {
+              "$ref": "#/$defs/sliderValue"
+            },
+            "min": {
+              "$ref": "#/$defs/sliderValue"
+            },
+            "max": {
+              "$ref": "#/$defs/sliderValue"
+            }
+          },
+          "required": [
+            "min",
+            "max"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/version"
+        },
+        "id": {
+          "$ref": "#/$defs/sequence"
+        },
+        "locale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "not": {
+            "pattern": "[\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]"
+          }
+        },
+        "view": {
+          "$ref": "#/$defs/token"
+        }
+      },
+      "required": [
+        "v",
+        "id",
+        "locale",
+        "method"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "method": {
+              "const": "GetPage"
+            }
+          }
+        },
+        {
+          "properties": {
+            "method": {
+              "const": "List"
+            },
+            "filter": {
+              "$ref": "#/$defs/filter"
+            },
+            "query": {
+              "$ref": "#/$defs/query"
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32
+            }
+          },
+          "required": [
+            "filter",
+            "query",
+            "offset",
+            "limit"
+          ]
+        },
+        {
+          "properties": {
+            "method": {
+              "const": "Details"
+            },
+            "item": {
+              "$ref": "#/$defs/longText"
+            }
+          },
+          "required": [
+            "item"
+          ]
+        },
+        {
+          "properties": {
+            "method": {
+              "const": "SetValue"
+            },
+            "control": {
+              "$ref": "#/$defs/token"
+            },
+            "value": {
+              "$ref": "#/$defs/scalar"
+            }
+          },
+          "required": [
+            "control",
+            "value"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "reply": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "$ref": "#/$defs/version"
+        },
+        "id": {
+          "$ref": "#/$defs/sequence"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 1024,
+          "not": {
+            "pattern": "[\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]"
+          }
+        }
+      },
+      "required": [
+        "v",
+        "id",
+        "status"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "error"
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "partial"
+              ]
+            },
+            "views": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/choice"
+              },
+              "maxItems": 8
+            },
+            "filters": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/choice"
+              },
+              "maxItems": 64
+            },
+            "sections": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/section"
+              },
+              "minItems": 1,
+              "maxItems": 16
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "filters"
+              ]
+            },
+            {
+              "required": [
+                "sections"
+              ]
+            }
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "partial"
+              ]
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/row"
+              },
+              "maxItems": 32
+            },
+            "more": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "rows",
+            "more"
+          ],
+          "if": {
+            "properties": {
+              "more": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "rows": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "partial"
+              ]
+            },
+            "title": {
+              "$ref": "#/$defs/label"
+            },
+            "fields": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/field"
+              },
+              "maxItems": 64
+            }
+          },
+          "required": [
+            "title",
+            "fields"
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "ok"
+            },
+            "value": {
+              "$ref": "#/$defs/scalar"
+            }
+          },
+          "required": [
+            "value"
+          ]
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}
