@@ -3,6 +3,9 @@ find_package(GTest REQUIRED)
 add_executable(display-client-tests
     display_client_test.cpp
     output_model_test.cpp
+    output_color_test.cpp
+    icc_file_test.cpp
+    icc_client_test.cpp
 )
 set_target_properties(display-client-tests PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_link_libraries(display-client-tests PRIVATE Cutefish::DisplayClient GTest::gtest_main)

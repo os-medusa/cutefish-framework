@@ -31,12 +31,14 @@ public:
 
     bool loaded() const { return m_client.loaded(); }
     bool available() const { return m_client.available(); }
-    bool busy() const { return m_busy; }
+    bool busy() const { return m_busy || m_client.busy(); }
+    DisplayClient& client() { return m_client; }
     bool dirty() const { return m_outputModel.dirty(); }
     bool canApply() const;
     const std::string& error() const { return m_error; }
 
-    bool pendingConfirmation() const { return !m_client.state().previewToken.empty(); }
+    bool previewInProgress() const { return !m_client.state().previewToken.empty(); }
+    bool pendingConfirmation() const { return m_client.ownsPreview(); }
     // Whole seconds left before the compositor reverts a previewed mode.
     int confirmationSeconds() const;
 

@@ -76,6 +76,8 @@ void DisplayClient::serviceChanged()
     ++m_serviceEpoch;
     m_refreshCall.reset();
     m_state = {};
+    m_ownedPreview.clear();
+    m_ownedResultPreview = false;
     m_loaded = false;
     stateChanged.emit();
     if (operationPending())
@@ -133,7 +135,12 @@ void DisplayClient::refresh()
             return;
         }
         const bool wasAvailable = available();
+        const bool changedInstance = m_state.instanceId != state.instanceId;
         m_state = std::move(state);
+        if (changedInstance || m_ownedPreview != m_state.previewToken) {
+            m_ownedPreview.clear();
+            m_ownedResultPreview = false;
+        }
         stateChanged.emit();
         if (wasAvailable != available())
             availabilityChanged.emit();
@@ -144,40 +151,130 @@ void DisplayClient::refresh()
 bool DisplayClient::apply(const std::vector<DisplayRequest>& displays, const std::string& primary,
                           const std::vector<Placement>& placements, const MirrorGroups& mirrorGroups, bool preview)
 {
-    if (!available() || operationPending())
+    if (!available() || operationPending() || !m_state.previewToken.empty())
+        return false;
+    auto call = m_proxy.connection()->newMethodCall(m_owner, kPath, kInterface,
+                                                     preview ? "ApplyConfiguration" : "SetConfiguration");
+    call.append(m_state.instanceId, m_state.topologyGeneration, m_state.appliedRevision,
+                displays, primary, placements, mirrorGroups);
+    return startOperation(std::move(call), preview);
+}
+
+bool DisplayClient::matchesOutput(const OutputColorState& expected) const
+{
+    return available() && !operationPending() && m_state.previewToken.empty()
+           && expected.instance == m_state.instanceId
+           && expected.generation == m_state.topologyGeneration
+           && expected.revision == m_state.appliedRevision
+           && !expected.id.empty()
+           && std::any_of(m_state.physical.begin(), m_state.physical.end(),
+                          [&](const PhysicalDisplay& d) { return d.sessionId == expected.id; });
+}
+
+bool DisplayClient::previewOutputColor(const OutputColorState& expected, bool hdr, int white)
+{
+    if (!matchesOutput(expected) || white < 80 || white > 400)
+        return false;
+    auto call = m_proxy.connection()->newMethodCall(m_owner, kPath, kInterface, "PreviewOutputColor");
+    call.append(expected.instance, expected.generation, expected.revision, expected.id, hdr, int32_t(white));
+    return startOperation(std::move(call), true);
+}
+
+bool DisplayClient::previewOutputIcc(const OutputColorState& expected, const dbus::UnixFd& fd)
+{
+    if (!matchesOutput(expected) || !expected.iccSelectable || expected.active || !fd.isValid())
+        return false;
+    auto call = m_proxy.connection()->newMethodCall(m_owner, kPath, kInterface, "PreviewOutputIcc");
+    call.append(expected.instance, expected.generation, expected.revision, expected.id, fd);
+    // If the bus cannot transfer FDs, never turn the incomplete message into a request.
+    if (call.signature() != "sttsh")
+        return false;
+    return startOperation(std::move(call), true, true);
+}
+
+bool DisplayClient::previewClearOutputIcc(const OutputColorState& expected)
+{
+    if (!matchesOutput(expected) || !expected.iccSelectable || expected.active
+        || !expected.sdrIcc || !expected.sdrIcc->configured)
+        return false;
+    auto call = m_proxy.connection()->newMethodCall(m_owner, kPath, kInterface, "PreviewClearOutputIcc");
+    call.append(expected.instance, expected.generation, expected.revision, expected.id);
+    return startOperation(std::move(call), true, true);
+}
+
+bool DisplayClient::previewOutputSoftwareLuminance(const OutputColorSnapshot& expected, int gainPermille)
+{
+    const auto& state = expected.color;
+    const auto& dim = expected.softwareLuminance;
+    if (!matchesOutput(state) || !dim || !dim->selectable || !dim->effectivePermille
+        || (expected.presentation && !expected.presentation->pixelsPresented())
+        || gainPermille < 100 || gainPermille > 1000 || gainPermille == dim->requestedPermille)
+        return false;
+    auto call = m_proxy.connection()->newMethodCall(m_owner, kPath, kInterface,
+                                                     "PreviewOutputSoftwareLuminance");
+    call.append(state.instance, state.generation, state.revision, state.id, int32_t(gainPermille));
+    return startOperation(std::move(call), true, true);
+}
+
+bool DisplayClient::startOperation(dbus::Message call, bool preview, bool resultPreview)
+{
+    if (!available() || operationPending() || call.isNull())
         return false;
     m_applyPending = true;
+    m_expectPreview = preview;
+    m_expectResultPreview = resultPreview;
+    m_previewInstance = m_state.instanceId;
+    m_previewGeneration = m_state.topologyGeneration;
     m_operationToken.clear();
     m_earlyResults.clear();
-    m_operationTimeout.start();
+    // Result-bearing color previews can wait up to 15 s for physical
+    // presentation. Allow the acknowledgement/state round-trip after it.
+    m_operationTimeout.start(resultPreview ? 30s : 15s);
     const uint64_t epoch = m_serviceEpoch;
     const uint64_t operation = ++m_operationSerial;
     const uint64_t id = ++m_nextCall;
-    keepCall(id, m_proxy.callAsync(
-                     preview ? "ApplyConfiguration" : "SetConfiguration",
-                     [this, epoch, operation, id](const dbus::Reply& reply) {
-                         m_calls.erase(id);
-                         if (epoch != m_serviceEpoch || operation != m_operationSerial || !m_applyPending)
-                             return;
-                         m_applyPending = false;
-                         std::string token;
-                         if (!reply.read(token)) {
-                             queueCompletion({}, {false, false, 1, reply.error().message, {}});
-                             return;
-                         }
-                         m_operationToken = token;
-                         if (const auto result = m_earlyResults.find(token); result != m_earlyResults.end())
-                             queueCompletion(token, result->second);
-                         m_earlyResults.clear();
-                     },
-                     m_state.instanceId, m_state.topologyGeneration, m_state.appliedRevision, displays, primary,
-                     placements, mirrorGroups));
+    stateChanged.emit();
+    keepCall(id, m_proxy.connection()->callAsync(call,
+        [this, epoch, operation, id](const dbus::Reply& reply) {
+            m_calls.erase(id);
+            if (epoch != m_serviceEpoch || operation != m_operationSerial || !m_applyPending)
+                return;
+            m_applyPending = false;
+            std::string token;
+            if (!reply.read(token) || token.empty()) {
+                queueCompletion({}, {false, false, uint32_t(ErrorCode::Unavailable), reply.error().message, {}});
+                return;
+            }
+            m_operationToken = token;
+            if (const auto result = m_earlyResults.find(token); result != m_earlyResults.end())
+                queueCompletion(token, result->second);
+            m_earlyResults.clear();
+        }));
     return true;
+}
+
+bool DisplayClient::ownsPreview() const
+{
+    return !m_ownedPreview.empty() && m_ownedPreview == m_state.previewToken;
 }
 
 void DisplayClient::finishOperation(const std::string& token, const OperationResult& result)
 {
     const std::string completedToken = token;
+    // The preview token differs from the operation token. Associate only an
+    // acknowledged local preview with its exact published revision, never a
+    // foreign transaction that won after our request failed or timed out.
+    if (m_expectPreview && result.succeeded && !result.degraded && result.generation
+        && m_previewInstance == m_state.instanceId && m_previewGeneration == result.generation
+        && result.generation == m_state.topologyGeneration && result.revision == m_state.appliedRevision
+        && !m_state.previewToken.empty()) {
+        m_ownedPreview = m_state.previewToken;
+        m_ownedResultPreview = m_expectResultPreview;
+    }
+    m_expectPreview = false;
+    m_expectResultPreview = false;
+    m_previewInstance.clear();
+    m_previewGeneration = 0;
     m_applyPending = false;
     m_operationToken.clear();
     m_earlyResults.clear();
@@ -214,14 +311,30 @@ void DisplayClient::completeIfCurrent()
 
 void DisplayClient::confirm(const std::string& token)
 {
-    if (available())
+    if (!available() || !ownsPreview() || token != m_ownedPreview || operationPending())
+        return;
+    if (m_ownedResultPreview) {
+        auto call = m_proxy.connection()->newMethodCall(m_owner, kPath, kInterface,
+                                                         "ConfirmConfigurationWithResult");
+        call.append(token);
+        startOperation(std::move(call), false);
+    } else {
         m_proxy.send("ConfirmConfiguration", token);
+    }
 }
 
 void DisplayClient::revert(const std::string& token)
 {
-    if (available())
+    if (!available() || !ownsPreview() || token != m_ownedPreview || operationPending())
+        return;
+    if (m_ownedResultPreview) {
+        auto call = m_proxy.connection()->newMethodCall(m_owner, kPath, kInterface,
+                                                         "RevertConfigurationWithResult");
+        call.append(token);
+        startOperation(std::move(call), false);
+    } else {
         m_proxy.send("RevertConfiguration", token);
+    }
 }
 
 bool DisplayClient::setDisplayPower(bool on, Completion done)

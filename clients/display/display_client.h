@@ -21,6 +21,7 @@
 #include "base/signal.h"
 #include "base/timer.h"
 #include "cutefish/display/display_types.h"
+#include "cutefish/display/output_color.h"
 
 namespace cutefish::display {
 
@@ -72,6 +73,16 @@ public:
     // reverts it on its own deadline otherwise. False when nothing was sent.
     bool apply(const std::vector<DisplayRequest>& displays, const std::string& primary,
                const std::vector<Placement>& placements, const MirrorGroups& mirrorGroups, bool preview = false);
+    // True only for a preview initiated and matched by this client instance.
+    bool ownsPreview() const;
+    bool ownsResultPreview() const { return ownsPreview() && m_ownedResultPreview; }
+    // Kept for the v2 caller's ABI/source compatibility.
+    bool ownsIccPreview() const { return ownsResultPreview(); }
+    bool busy() const { return operationPending(); }
+    bool previewOutputColor(const OutputColorState& expected, bool hdr, int white);
+    bool previewOutputIcc(const OutputColorState& expected, const base::dbus::UnixFd& fd);
+    bool previewClearOutputIcc(const OutputColorState& expected);
+    bool previewOutputSoftwareLuminance(const OutputColorSnapshot& expected, int gainPermille);
     void confirm(const std::string& token);
     void revert(const std::string& token);
 
@@ -108,6 +119,8 @@ private:
     bool hasService() const { return m_proxy.isValid() && !m_owner.empty(); }
     void serviceChanged();
     void operationFinishedSignal(const base::dbus::Message& message);
+    bool matchesOutput(const OutputColorState& expected) const;
+    bool startOperation(base::dbus::Message call, bool preview, bool resultPreview = false);
     bool sendRequest(base::dbus::Message call, Completion done);
     void failRequests();
     // An apply waits for its reply, its OperationFinished, or the state that shows it.
@@ -128,6 +141,12 @@ private:
     uint64_t m_refreshSerial = 0;
     base::dbus::PendingCall m_refreshCall;
     bool m_applyPending = false;
+    bool m_expectPreview = false;
+    bool m_expectResultPreview = false;
+    std::string m_previewInstance;
+    uint64_t m_previewGeneration = 0;
+    std::string m_ownedPreview;
+    bool m_ownedResultPreview = false;
     std::string m_operationToken;
     std::map<std::string, OperationResult> m_earlyResults;
     std::optional<OperationResult> m_completion;

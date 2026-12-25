@@ -29,7 +29,7 @@ Screen::Screen(std::string serviceName)
         m_busy = false;
         m_error = operation.succeeded && !operation.degraded ? std::string() : operation.message;
         m_outputModel.setState(m_client.state());
-        stateChanged.emit();
+        updateState();
     }));
     m_outputModel.setState(m_client.state());
     updateState();
@@ -39,7 +39,7 @@ Screen::~Screen() = default;
 
 bool Screen::canApply() const
 {
-    return available() && !m_busy && dirty() && !pendingConfirmation();
+    return available() && !busy() && dirty() && !previewInProgress();
 }
 
 int Screen::confirmationSeconds() const
@@ -62,7 +62,7 @@ void Screen::updateState()
     const bool topologyChanged = !m_instanceId.empty()
                                  && (m_instanceId != state.instanceId
                                      || m_topologyGeneration != state.topologyGeneration);
-    if (!m_outputModel.dirty() || topologyChanged || m_busy || pendingConfirmation())
+    if (!m_outputModel.dirty() || topologyChanged || busy() || previewInProgress())
         m_outputModel.setState(state);
     if (topologyChanged)
         m_error = tr("Displays changed. The previous draft was discarded.");
@@ -94,7 +94,7 @@ void Screen::apply()
 
 void Screen::discard()
 {
-    if (!m_busy) {
+    if (!busy()) {
         m_outputModel.discard();
         m_error.clear();
         stateChanged.emit();
